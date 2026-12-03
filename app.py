@@ -6,7 +6,7 @@ from ui import sidebar
 
 st.set_page_config(page_title="MES giả định", layout="wide")
 sidebar()
-st.title("Phần mềm MES giả định: xưởng gia công trục bậc 5 công đoạn")
+st.title("Phần mềm MES giả định: dây chuyền lắp ráp quạt điện (CD02)")
 st.caption("Học phần ME6182. Chọn vai trò ở thanh bên, sau đó mở trang chức năng.")
 try:
     k = kpi.kpi_summary()

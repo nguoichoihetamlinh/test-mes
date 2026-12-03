@@ -16,7 +16,7 @@ def db_file():
     """Đường dẫn CSDL; đặt biến môi trường MES_DB để dùng CSDL khác (ví dụ khi kiểm thử)."""
     return os.environ.get("MES_DB", DEFAULT_DB)
 SCHEMA_PATH = os.path.join(BASE_DIR, "db", "schema.sql")
-CSV_DIR = os.path.join(BASE_DIR, "data", "csv")
+CSV_DIR = os.path.join(BASE_DIR, "data", "csv_nhom")
 
 # Thứ tự nạp: bảng cha trước bảng con để không vi phạm khóa ngoại.
 MASTER_TABLES = [
