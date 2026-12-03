@@ -9,23 +9,23 @@ st.set_page_config(page_title="Dữ liệu nền", layout="wide")
 require_role("Quản trị hệ thống")
 st.title("M1 Dữ liệu nền")
 
-# Khai báo các trường bắt buộc (NOT NULL) cho từng bảng trong db.MASTER_TABLES
-# Bạn chỉ cần điền thêm tên bảng và danh sách cột bắt buộc tương ứng vào đây
-REQUIRED_COLUMNS = {
-    "san_pham": ["ma_san_pham", "ten_san_pham", "don_vi_tinh", "trang_thai"],
-    # Ví dụ cho các bảng khác (bỏ dấu # và sửa đúng tên cột trong DB của bạn):
-    # "vat_tu": ["ma_vat_tu", "ten_vat_tu", "don_vi_tinh"],
-    # "thiet_bi": ["ma_thiet_bi", "ten_thiet_bi", "trang_thai"],
-    # "cong_doan": ["ma_cong_doan", "ten_cong_doan"],
-    # "quy_trinh": ["ma_quy_trinh", "ma_san_pham", "ma_cong_doan"],
-}
+
+def get_required_columns(table_name: str) -> set[str]:
+    """Tự động lấy tất cả cột khóa chính (pk) và cột bắt buộc (notnull) từ SQLite."""
+    info = db.query_df(f"PRAGMA table_info({table_name})")
+    if info.empty:
+        return set()
+    req = info[(info["pk"] > 0) | (info["notnull"] == 1)]
+    # Loại trừ cột tự tăng INTEGER PRIMARY KEY nếu có
+    auto_inc = info[(info["pk"] > 0) & (info["type"].str.upper() == "INTEGER")]
+    return set(req["name"]) - set(auto_inc["name"])
+
 
 table = st.selectbox("Bảng dữ liệu", db.MASTER_TABLES)
 df = db.list_rows(table)
 st.dataframe(df, width="stretch", hide_index=True)
 
-# Lấy danh sách cột bắt buộc của bảng đang chọn (nếu bảng chưa khai báo ở trên thì mặc định lấy cột khóa chính đầu tiên)
-required_cols = REQUIRED_COLUMNS.get(table, [df.columns[0]] if len(df.columns) > 0 else [])
+required_cols = get_required_columns(table)
 
 with st.expander("Thêm một dòng"):
     with st.form("them"):
@@ -35,8 +35,11 @@ with st.expander("Thêm một dòng"):
         }
         st.caption(":red[*] Trường thông tin bắt buộc nhập")
         if st.form_submit_button("Lưu"):
-            data = {k: (v if v != "" else None) for k, v in values.items()}
-            if show_error(db.insert_row, table, data) is not None:
+            data = {k: (v.strip() if v.strip() != "" else None) for k, v in values.items()}
+            missing = [c for c in df.columns if c in required_cols and data.get(c) is None]
+            if missing:
+                st.error(f"Vui lòng nhập đầy đủ các trường bắt buộc (*): {', '.join(missing)}")
+            elif show_error(db.insert_row, table, data) is not None:
                 st.success("Đã thêm")
                 st.rerun()
 
@@ -73,8 +76,11 @@ with st.expander("Sửa một dòng"):
             st.caption(":red[*] Trường thông tin bắt buộc nhập")
 
             if st.form_submit_button("Lưu"):
-                data = {k: (v if v != "" else None) for k, v in edit_values.items()}
-                if show_error(db.update_row, table, key_col, key, data) is not None:
+                data = {k: (v.strip() if v.strip() != "" else None) for k, v in edit_values.items()}
+                missing = [c for c in edit_values if c in required_cols and data.get(c) is None]
+                if missing:
+                    st.error(f"Vui lòng nhập đầy đủ các trường bắt buộc (*): {', '.join(missing)}")
+                elif show_error(db.update_row, table, key_col, key, data) is not None:
                     st.success("Đã cập nhật")
                     st.rerun()
 
