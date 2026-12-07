@@ -201,9 +201,11 @@ with tab_order:
 
 with tab_lot:
     all_lots = query_df(
-        """SELECT lv.ma_lo, lv.ma_vat_tu, vt.ten_vat_tu, lv.ngay_nhap, lv.so_luong_con
+        """SELECT lv.ma_lo, lv.ma_vat_tu, vt.ten_vat_tu, vt.don_vi, ncc.ten_ncc,
+                  lv.so_chung_chi, lv.ngay_nhap, lv.so_luong_nhap, lv.so_luong_con
            FROM lo_vat_tu lv
            JOIN vat_tu vt ON vt.ma_vat_tu = lv.ma_vat_tu
+           LEFT JOIN nha_cung_cap ncc ON ncc.ma_ncc = lv.ma_ncc
            ORDER BY lv.ma_lo"""
     )
     if all_lots.empty:
@@ -219,16 +221,16 @@ with tab_lot:
             format_func=lambda k: lot_labels[k],
             key="trace_lot_select",
         )
-        lot_data = show_error(X.trace_lot, trace_ma_lo)
-        if lot_data:
-            l_info = lot_data["lo"]
+        lot_df = show_error(X.trace_lot, trace_ma_lo)
+        if lot_df is not None:
+            l_info = all_lots.set_index("ma_lo").loc[trace_ma_lo]
             st.caption(
                 f"Vật tư: **{l_info['ten_vat_tu']}** | Nhà cung cấp: **{l_info['ten_ncc']}** | "
                 f"Số chứng chỉ: **{l_info['so_chung_chi'] or 'Không có'}** | "
                 f"Nhập: **{l_info['so_luong_nhap']} {l_info['don_vi']}** | "
                 f"Tồn còn lại: **{l_info['so_luong_con']} {l_info['don_vi']}**"
             )
-            if lot_data["su_dung"].empty:
+            if lot_df.empty:
                 st.info("Lô vật tư này chưa được xuất dùng cho lệnh sản xuất nào.")
             else:
-                st.dataframe(lot_data["su_dung"], use_container_width=True, hide_index=True)
+                st.dataframe(lot_df, use_container_width=True, hide_index=True)

@@ -343,26 +343,21 @@ def trace_order(ma_lsx):
 
 
 def trace_lot(ma_lo):
-    """Truy xuất ngược: lô vật tư đã dùng cho những lệnh, đơn hàng, khách hàng nào."""
-    lot = fetch_one(
-        """SELECT lv.*, vt.ten_vat_tu, vt.don_vi, ncc.ten_ncc
-           FROM lo_vat_tu lv
-           JOIN vat_tu vt ON vt.ma_vat_tu = lv.ma_vat_tu
-           LEFT JOIN nha_cung_cap ncc ON ncc.ma_ncc = lv.ma_ncc
-           WHERE lv.ma_lo = ?""",
-        (ma_lo,),
-    )
+    """Truy xuất ngược: lô vật tư đã dùng cho những lệnh, đơn hàng, khách hàng nào (trả về DataFrame)."""
+    lot = fetch_one("SELECT 1 FROM lo_vat_tu WHERE ma_lo = ?", (ma_lo,))
     if not lot:
         raise ValueError(f"Không tìm thấy lô vật tư {ma_lo}")
 
-    usage = query_df(
-        """SELECT gd.ma_lo, lv.ma_vat_tu, vt.ten_vat_tu, gd.so_luong AS so_luong_xuat,
-                  gd.thoi_diem AS thoi_diem_xuat, gd.ma_lsx, l.trang_thai AS trang_thai_lsx,
+    return query_df(
+        """SELECT gd.ma_lo, lv.ma_vat_tu, vt.ten_vat_tu, ncc.ten_ncc, lv.so_chung_chi,
+                  gd.so_luong AS so_luong_xuat, gd.thoi_diem AS thoi_diem_xuat,
+                  gd.ma_lsx, l.trang_thai AS trang_thai_lsx,
                   l.ma_san_pham, sp.ten_san_pham, l.so_luong_ke_hoach, l.so_luong_dat,
                   d.ma_dh, d.ngay_giao, k.ma_kh, k.ten_kh
            FROM giao_dich_kho gd
            JOIN lo_vat_tu lv ON lv.ma_lo = gd.ma_lo
            JOIN vat_tu vt ON vt.ma_vat_tu = lv.ma_vat_tu
+           LEFT JOIN nha_cung_cap ncc ON ncc.ma_ncc = lv.ma_ncc
            JOIN lenh_san_xuat l ON l.ma_lsx = gd.ma_lsx
            JOIN san_pham sp ON sp.ma_san_pham = l.ma_san_pham
            JOIN don_hang d ON d.ma_dh = l.ma_dh
@@ -371,4 +366,3 @@ def trace_lot(ma_lo):
            ORDER BY gd.thoi_diem, gd.ma_lsx""",
         (ma_lo,),
     )
-    return {"lo": lot, "su_dung": usage}
