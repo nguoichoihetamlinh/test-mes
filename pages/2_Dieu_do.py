@@ -16,16 +16,26 @@ if dh_moi.empty:
     st.info("Hiện không có đơn hàng nào ở trạng thái 'mới'.")
 else:
     st.dataframe(dh_moi, width="stretch", hide_index=True)
-    col1, col2 = st.columns([2, 1])
+    col1, col2, col3 = st.columns([2, 1, 1.3])
     with col1:
         ma_dh = st.selectbox("Chọn đơn hàng cần lập lệnh", dh_moi["ma_dh"].tolist())
     with col2:
         st.write("")
         st.write("")
-        if st.button("Tạo lệnh sản xuất"):
+        if st.button("Tạo lệnh sản xuất", width="stretch"):
             ma_lsx = show_error(P.create_work_order, ma_dh)
             if ma_lsx:
                 st.success(f"Đã tạo lệnh sản xuất {ma_lsx} từ đơn {ma_dh}")
+                st.rerun()
+    with col3:
+        st.write("")
+        st.write("")
+        if st.button("Tạo lệnh cho tất cả đơn mới", type="primary", width="stretch"):
+            da_tao = 0
+            for m in dh_moi["ma_dh"]:
+                if show_error(P.create_work_order, m) is not None:
+                    da_tao += 1
+            if da_tao > 0:
                 st.rerun()
 
 st.divider()
