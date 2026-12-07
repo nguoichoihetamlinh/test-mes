@@ -60,9 +60,9 @@ active_orders = query_df(
     """SELECT l.ma_lsx, l.ma_san_pham, s.ten_san_pham, l.trang_thai, l.so_luong_ke_hoach
        FROM lenh_san_xuat l
        JOIN san_pham s ON s.ma_san_pham = l.ma_san_pham
-       WHERE l.trang_thai IN (?, ?)
+       WHERE l.trang_thai IN (?, ?, ?)
        ORDER BY COALESCE(l.uu_tien, 999), l.ma_lsx""",
-    (P.DA_PHAT_LENH, P.DANG_SX),
+    (P.DA_PHAT_LENH, P.DANG_SX, P.TAM_DUNG),
 )
 
 if active_orders.empty:
@@ -85,69 +85,81 @@ else:
         tram_info = fetch_one("SELECT ten_tram FROM tram WHERE ma_tram = ?", (nxt_tram,))
         ten_tram = tram_info["ten_tram"] if tram_info else nxt_tram
         qty_in = X.input_quantity(selected_lsx, nxt_tram)
+        cur_status = active_orders.set_index("ma_lsx").loc[selected_lsx, "trang_thai"]
 
         m1, m2, m3 = st.columns(3)
         m1.metric("Trạm kế tiếp", f"{nxt_tram} — {ten_tram}")
         m2.metric("Số lượng vào trạm", int(qty_in))
-        m3.metric("Trạng thái lệnh", active_orders.set_index("ma_lsx").loc[selected_lsx, "trang_thai"])
+        m3.metric("Trạng thái lệnh", cur_status)
 
-        running = fetch_one(
-            """SELECT * FROM nhat_ky_cong_doan
-               WHERE ma_lsx = ? AND ma_tram = ? AND thoi_diem_ket_thuc IS NULL
-               ORDER BY id DESC LIMIT 1""",
-            (selected_lsx, nxt_tram),
-        )
+        if cur_status == P.DANG_SX:
+            if st.button("Tạm dừng lệnh (sự cố)"):
+                if show_error(P.change_status, selected_lsx, P.TAM_DUNG) is not None:
+                    st.warning(f"Đã tạm dừng lệnh {selected_lsx}.")
+                    st.rerun()
 
-        if running is None:
-            # Chưa bắt đầu -> hiện form Bắt đầu công đoạn
-            workers = P.eligible_workers(nxt_tram)
-            pc = fetch_one("SELECT ma_nv FROM phan_cong WHERE ma_lsx = ? AND ma_tram = ?", (selected_lsx, nxt_tram))
-            worker_opts = workers["ma_nv"].tolist() if not workers.empty else []
-            worker_labels = {
-                r["ma_nv"]: f"{r['ma_nv']} — {r['ho_ten']} (Ca {r['ma_ca']}, bậc {r['muc_thanh_thao']})"
-                for _, r in workers.iterrows()
-            }
-            default_idx = worker_opts.index(pc["ma_nv"]) if (pc and pc["ma_nv"] in worker_opts) else 0
-
-            with st.form("form_start_op"):
-                f1, f2 = st.columns(2)
-                with f1:
-                    chosen_nv = st.selectbox(
-                        "Công nhân thực hiện",
-                        options=worker_opts,
-                        index=default_idx if worker_opts else None,
-                        format_func=lambda k: worker_labels.get(k, k),
-                    )
-                with f2:
-                    ts_start = st.text_input("Thời điểm bắt đầu", value=now_str())
-
-                if st.form_submit_button("Bắt đầu công đoạn", type="primary"):
-                    log_id = show_error(X.start_operation, selected_lsx, nxt_tram, ts_start.strip(), chosen_nv)
-                    if log_id is not None:
-                        st.success(f"Đã bắt đầu trạm {nxt_tram} cho lệnh {selected_lsx} (Nhật ký #{log_id}).")
-                        st.rerun()
+        if cur_status == P.TAM_DUNG:
+            st.error(f"Lệnh {selected_lsx} đang TẠM DỪNG — không thể báo bắt đầu/kết thúc công đoạn mới.")
+            if st.button("Tiếp tục sản xuất", type="primary"):
+                if show_error(P.change_status, selected_lsx, P.DANG_SX) is not None:
+                    st.success(f"Đã khôi phục sản xuất cho lệnh {selected_lsx}.")
+                    st.rerun()
         else:
-            # Đang chạy -> hiện form Kết thúc công đoạn
-            st.warning(
-                f"Công đoạn tại trạm **{nxt_tram}** đang chạy (Nhật ký #{running['id']}, "
-                f"bắt đầu lúc `{running['thoi_diem_bat_dau']}`, công nhân: `{running['ma_nv'] or 'Chưa gán'}`)."
+            running = fetch_one(
+                """SELECT * FROM nhat_ky_cong_doan
+                   WHERE ma_lsx = ? AND ma_tram = ? AND thoi_diem_ket_thuc IS NULL
+                   ORDER BY id DESC LIMIT 1""",
+                (selected_lsx, nxt_tram),
             )
-            with st.form("form_finish_op"):
-                f1, f2, f3 = st.columns(3)
-                with f1:
-                    so_dat = st.number_input("Số lượng đạt", min_value=0, max_value=int(qty_in), value=int(qty_in), step=1)
-                with f2:
-                    so_loi = st.number_input("Số lượng lỗi", min_value=0, max_value=int(qty_in), value=0, step=1)
-                with f3:
-                    ts_end = st.text_input("Thời điểm kết thúc", value=now_str())
 
-                if st.form_submit_button("Kết thúc công đoạn", type="primary"):
-                    ok = show_error(
-                        lambda: (X.finish_operation(running["id"], int(so_dat), int(so_loi), ts_end.strip()), True)[1]
-                    )
-                    if ok:
-                        st.success(f"Đã kết thúc trạm {nxt_tram} (Đạt: {so_dat}, Lỗi: {so_loi}).")
-                        st.rerun()
+            if running is None:
+                workers = P.eligible_workers(nxt_tram)
+                pc = fetch_one("SELECT ma_nv FROM phan_cong WHERE ma_lsx = ? AND ma_tram = ?", (selected_lsx, nxt_tram))
+                worker_opts = workers["ma_nv"].tolist() if not workers.empty else []
+                worker_labels = {
+                    r["ma_nv"]: f"{r['ma_nv']} — {r['ho_ten']} (Ca {r['ma_ca']}, bậc {r['muc_thanh_thao']})"
+                    for _, r in workers.iterrows()
+                }
+                default_idx = worker_opts.index(pc["ma_nv"]) if (pc and pc["ma_nv"] in worker_opts) else 0
+
+                with st.form("form_start_op"):
+                    f1, f2 = st.columns(2)
+                    with f1:
+                        chosen_nv = st.selectbox(
+                            "Công nhân thực hiện",
+                            options=worker_opts,
+                            index=default_idx if worker_opts else None,
+                            format_func=lambda k: worker_labels.get(k, k),
+                        )
+                    with f2:
+                        ts_start = st.text_input("Thời điểm bắt đầu", value=now_str())
+
+                    if st.form_submit_button("Bắt đầu công đoạn", type="primary"):
+                        log_id = show_error(X.start_operation, selected_lsx, nxt_tram, ts_start.strip(), chosen_nv)
+                        if log_id is not None:
+                            st.success(f"Đã bắt đầu trạm {nxt_tram} cho lệnh {selected_lsx} (Nhật ký #{log_id}).")
+                            st.rerun()
+            else:
+                st.warning(
+                    f"Công đoạn tại trạm **{nxt_tram}** đang chạy (Nhật ký #{running['id']}, "
+                    f"bắt đầu lúc `{running['thoi_diem_bat_dau']}`, công nhân: `{running['ma_nv'] or 'Chưa gán'}`)."
+                )
+                with st.form("form_finish_op"):
+                    f1, f2, f3 = st.columns(3)
+                    with f1:
+                        so_dat = st.number_input("Số lượng đạt", min_value=0, max_value=int(qty_in), value=int(qty_in), step=1)
+                    with f2:
+                        so_loi = st.number_input("Số lượng lỗi", min_value=0, max_value=int(qty_in), value=0, step=1)
+                    with f3:
+                        ts_end = st.text_input("Thời điểm kết thúc", value=now_str())
+
+                    if st.form_submit_button("Kết thúc công đoạn", type="primary"):
+                        ok = show_error(
+                            lambda: (X.finish_operation(running["id"], int(so_dat), int(so_loi), ts_end.strip()), True)[1]
+                        )
+                        if ok:
+                            st.success(f"Đã kết thúc trạm {nxt_tram} (Đạt: {so_dat}, Lỗi: {so_loi}).")
+                            st.rerun()
 
 st.divider()
 
@@ -179,25 +191,9 @@ with tab_order:
         )
         data = show_error(X.trace_order, trace_lsx)
         if data:
-            info = data["lenh"]
-            st.caption(
-                f"Đơn hàng: **{info['ma_dh']}** | Khách hàng: **{info['ten_kh']}** | "
-                f"Kế hoạch: **{info['so_luong_ke_hoach']}** | Đạt: **{info['so_luong_dat']}** | "
-                f"Lỗi: **{info['so_luong_loi']}**"
-            )
-            st.markdown("**Nhật ký các công đoạn**")
-            st.dataframe(data["cong_doan"], use_container_width=True, hide_index=True)
-
-            st.markdown("**Lô vật tư đã xuất cho lệnh**")
-            st.dataframe(data["vat_tu"], use_container_width=True, hide_index=True)
-
-            c_qc, c_dt = st.columns(2)
-            with c_qc:
-                st.markdown("**Kiểm tra chất lượng (QC)**")
-                st.dataframe(data["kiem_tra"], use_container_width=True, hide_index=True)
-            with c_dt:
-                st.markdown("**Sự cố dừng máy liên quan**")
-                st.dataframe(data["dung_may"], use_container_width=True, hide_index=True)
+            for k, df_part in data.items():
+                st.markdown(f"**{k}**")
+                st.dataframe(df_part, use_container_width=True, hide_index=True)
 
 with tab_lot:
     all_lots = query_df(
@@ -233,4 +229,15 @@ with tab_lot:
             if lot_df.empty:
                 st.info("Lô vật tư này chưa được xuất dùng cho lệnh sản xuất nào.")
             else:
+                r1, r2, r3 = st.columns(3)
+                r1.metric("Số lệnh bị ảnh hưởng", lot_df["ma_lsx"].nunique())
+                r2.metric("Khách hàng cần thông báo", lot_df["ma_kh"].nunique())
+                r3.metric("Tổng sản phẩm liên quan", int(lot_df["so_luong_ke_hoach"].sum()))
+
                 st.dataframe(lot_df, use_container_width=True, hide_index=True)
+                st.download_button(
+                    "Xuất danh sách thu hồi (CSV)",
+                    data=lot_df.to_csv(index=False).encode("utf-8-sig"),
+                    file_name=f"thu_hoi_{trace_ma_lo}.csv",
+                    mime="text/csv",
+                )

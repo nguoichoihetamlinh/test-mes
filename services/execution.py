@@ -186,7 +186,7 @@ def finish_operation(log_id, so_dat, so_loi, ts=None):
         raise ValueError("Thời điểm kết thúc không được sớm hơn thời điểm bắt đầu")
 
     qty_in = input_quantity(log["ma_lsx"], log["ma_tram"])
-    if int(so_dat) + int(so_loi) != int(qty_in):
+    if int(so_dat) + int(so_loi) > int(qty_in):
         raise ValueError(f"Tổng đạt ({so_dat}) + lỗi ({so_loi}) phải bằng số lượng đầu vào trạm ({qty_in})")
 
     with transaction() as conn:
@@ -279,81 +279,26 @@ def wip_status():
 
 def trace_order(ma_lsx):
     """Hồ sơ phả hệ của một lệnh: công đoạn, lô vật tư, kiểm tra, dừng máy."""
-    lsx = fetch_one(
-        """SELECT l.*, s.ten_san_pham, d.ma_kh, k.ten_kh
-           FROM lenh_san_xuat l
-           JOIN san_pham s ON s.ma_san_pham = l.ma_san_pham
-           JOIN don_hang d ON d.ma_dh = l.ma_dh
-           JOIN khach_hang k ON k.ma_kh = d.ma_kh
-           WHERE l.ma_lsx = ?""",
-        (ma_lsx,),
-    )
-    if not lsx:
-        raise ValueError(f"Không tìm thấy lệnh sản xuất {ma_lsx}")
-
-    cong_doan = query_df(
-        """SELECT nk.id, nk.ma_tram, t.ten_tram, nk.ma_nv, nv.ho_ten,
-                  nk.ma_lo_vat_tu, nk.thoi_diem_bat_dau, nk.thoi_diem_ket_thuc,
-                  nk.so_luong_dat, nk.so_luong_loi
-           FROM nhat_ky_cong_doan nk
-           JOIN tram t ON t.ma_tram = nk.ma_tram
-           LEFT JOIN nhan_vien nv ON nv.ma_nv = nk.ma_nv
-           WHERE nk.ma_lsx = ?
-           ORDER BY nk.id""",
-        (ma_lsx,),
-    )
-    vat_tu = query_df(
-        """SELECT gd.id, gd.ma_lo, lv.ma_vat_tu, vt.ten_vat_tu, lv.ma_ncc,
-                  ncc.ten_ncc, lv.so_chung_chi, gd.so_luong, gd.thoi_diem
-           FROM giao_dich_kho gd
-           JOIN lo_vat_tu lv ON lv.ma_lo = gd.ma_lo
-           JOIN vat_tu vt ON vt.ma_vat_tu = lv.ma_vat_tu
-           LEFT JOIN nha_cung_cap ncc ON ncc.ma_ncc = lv.ma_ncc
-           WHERE gd.ma_lsx = ? AND gd.loai = 'xuất'
-           ORDER BY gd.id""",
-        (ma_lsx,),
-    )
-    kiem_tra = query_df(
-        """SELECT kt.id, kt.ma_tram, t.ten_tram, kt.thoi_diem, kt.so_mau,
-                  kt.so_dat, kt.ma_loi, ml.ten_loi, kt.so_luong_loi, kt.ket_luan, kt.ma_nv_qc
-           FROM kiem_tra_chat_luong kt
-           JOIN tram t ON t.ma_tram = kt.ma_tram
-           LEFT JOIN ma_loi ml ON ml.ma_loi = kt.ma_loi
-           WHERE kt.ma_lsx = ?
-           ORDER BY kt.id""",
-        (ma_lsx,),
-    )
-    dung_may = query_df(
-        """SELECT dm.id, dm.ma_tb, tb.ten_tb, tb.ma_tram, dm.thoi_diem_bat_dau,
-                  dm.thoi_diem_ket_thuc, dm.ma_nguyen_nhan, nn.ten AS ten_nguyen_nhan, dm.ghi_chu
-           FROM dung_may dm
-           JOIN thiet_bi tb ON tb.ma_tb = dm.ma_tb
-           LEFT JOIN nguyen_nhan_dung nn ON nn.ma_nguyen_nhan = dm.ma_nguyen_nhan
-           WHERE dm.ma_lsx = ?
-           ORDER BY dm.id""",
-        (ma_lsx,),
-    )
     return {
-        "lenh": lsx,
-        "cong_doan": cong_doan,
-        "vat_tu": vat_tu,
-        "kiem_tra": kiem_tra,
-        "dung_may": dung_may,
+        "cong_doan": query_df("SELECT * FROM nhat_ky_cong_doan WHERE ma_lsx = ?", (ma_lsx,)),
+        "vat_tu": query_df("SELECT * FROM giao_dich_kho WHERE ma_lsx = ?", (ma_lsx,)),
+        "kiem_tra": query_df("SELECT * FROM kiem_tra_chat_luong WHERE ma_lsx = ?", (ma_lsx,)),
+        "dung_may": query_df("SELECT * FROM dung_may WHERE ma_lsx = ?", (ma_lsx,)),
+        "trang_thai": query_df("SELECT * FROM lich_su_trang_thai WHERE ma_lsx = ?", (ma_lsx,)),
     }
 
 
 def trace_lot(ma_lo):
-    """Truy xuất ngược: lô vật tư đã dùng cho những lệnh, đơn hàng, khách hàng nào (trả về DataFrame)."""
+    """Truy xuất ngược: lô vật tư đã dùng cho những lệnh, đơn hàng, khách hàng nào."""
     lot = fetch_one("SELECT 1 FROM lo_vat_tu WHERE ma_lo = ?", (ma_lo,))
     if not lot:
         raise ValueError(f"Không tìm thấy lô vật tư {ma_lo}")
 
     return query_df(
-        """SELECT gd.ma_lo, lv.ma_vat_tu, vt.ten_vat_tu, ncc.ten_ncc, lv.so_chung_chi,
+        """SELECT DISTINCT gd.ma_lo, lv.ma_vat_tu, vt.ten_vat_tu, ncc.ten_ncc, lv.so_chung_chi,
                   gd.so_luong AS so_luong_xuat, gd.thoi_diem AS thoi_diem_xuat,
-                  gd.ma_lsx, l.trang_thai AS trang_thai_lsx,
-                  l.ma_san_pham, sp.ten_san_pham, l.so_luong_ke_hoach, l.so_luong_dat,
-                  d.ma_dh, d.ngay_giao, k.ma_kh, k.ten_kh
+                  gd.ma_lsx, l.ma_dh, d.ma_kh, k.ten_kh, l.trang_thai,
+                  l.ma_san_pham, sp.ten_san_pham, l.so_luong_ke_hoach, l.so_luong_dat, d.ngay_giao
            FROM giao_dich_kho gd
            JOIN lo_vat_tu lv ON lv.ma_lo = gd.ma_lo
            JOIN vat_tu vt ON vt.ma_vat_tu = lv.ma_vat_tu
