@@ -1,3 +1,6 @@
+import io
+
+import pandas as pd
 import plotly.express as px
 import streamlit as st
 
@@ -8,6 +11,79 @@ from ui import require_role, show_error
 st.set_page_config(page_title="Điều độ", layout="wide")
 require_role("Kế hoạch viên", "Tổ trưởng ca")
 st.title("M2 Lệnh sản xuất và điều độ")
+
+
+def _build_export_bytes(plan_calc: pd.DataFrame) -> tuple[bytes, str, str]:
+    """Tạo file xuất kế hoạch điều độ kèm phân công nhân lực (ưu tiên .xlsx, dự phòng .csv)."""
+    pc_all = query_df(
+        """SELECT p.ma_lsx, p.ma_tram, p.ma_nv, n.ho_ten, p.ma_ca, p.ngay
+           FROM phan_cong p LEFT JOIN nhan_vien n ON n.ma_nv = p.ma_nv"""
+    )
+    wanted_cols = [
+        c
+        for c in [
+            "ma_lsx",
+            "ma_dh",
+            "ma_san_pham",
+            "uu_tien",
+            "ma_tram",
+            "ten_cong_doan",
+            "bat_dau",
+            "ket_thuc",
+            "thoi_gian_phut",
+        ]
+        if c in plan_calc.columns
+    ]
+    export_df = plan_calc[wanted_cols].merge(pc_all, on=["ma_lsx", "ma_tram"], how="left")
+
+    # Điền nhãn rõ ràng cho các trạm chưa phân công công nhân để không bị cột trống
+    for col_fill, default_val in [
+        ("ma_nv", "Chưa phân công"),
+        ("ho_ten", "Chưa phân công"),
+        ("ma_ca", "-"),
+        ("ngay", "-"),
+    ]:
+        if col_fill in export_df.columns:
+            export_df[col_fill] = export_df[col_fill].fillna(default_val)
+
+    rename_map = {
+        "ma_lsx": "Mã lệnh SX",
+        "ma_dh": "Mã đơn hàng",
+        "ma_san_pham": "Mã sản phẩm",
+        "uu_tien": "Thứ tự ưu tiên",
+        "ma_tram": "Mã trạm",
+        "ten_cong_doan": "Tên công đoạn",
+        "bat_dau": "Bắt đầu kế hoạch",
+        "ket_thuc": "Kết thúc kế hoạch",
+        "thoi_gian_phut": "Thời gian (phút)",
+        "ma_nv": "Mã công nhân",
+        "ho_ten": "Họ tên công nhân",
+        "ma_ca": "Ca làm việc",
+        "ngay": "Ngày phân công",
+    }
+    export_df = export_df.rename(columns=rename_map)
+
+    try:
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+            export_df.to_excel(writer, index=False, sheet_name="Ke_hoach_dieu_do")
+            ws = writer.sheets["Ke_hoach_dieu_do"]
+            for idx, col_name in enumerate(export_df.columns, start=1):
+                max_len = max(
+                    len(str(col_name)),
+                    export_df[col_name].astype(str).map(len).max() if not export_df.empty else 0,
+                )
+                col_letter = ws.cell(row=1, column=idx).column_letter
+                ws.column_dimensions[col_letter].width = max_len + 4
+        return (
+            buf.getvalue(),
+            "xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+    except Exception:
+        csv_bytes = export_df.to_csv(index=False, sep=";").encode("utf-8-sig")
+        return csv_bytes, "csv", "text/csv"
+
 
 # 1. Đơn hàng trạng thái 'mới' -> Tạo lệnh sản xuất
 st.subheader("1. Lập lệnh từ đơn hàng mới")
@@ -40,7 +116,7 @@ else:
 
 st.divider()
 
-# 2 & 3 & 4. So sánh quy tắc, lập lịch flow shop, Gantt, Hiệu suất trạm & Xuất CSV
+# 2. So sánh quy tắc, lập lịch flow shop, Gantt, Hiệu suất trạm & Xuất file kế hoạch
 st.subheader("2. Lập lịch sản xuất & So sánh quy tắc điều độ")
 start_day = st.date_input("Ngày bắt đầu sản xuất", value="2026-11-10")
 start_day_str = str(start_day)
@@ -62,11 +138,13 @@ else:
     st.markdown("**Bảng tổng hợp tiến độ từng lệnh**")
     st.dataframe(summary, width="stretch", hide_index=True)
 
-    # Nâng cấp 2a: Biểu đồ Gantt (trái) và Hiệu suất tải từng trạm (phải)
+    plan_calc = plan.assign(thoi_gian_phut=plan["end_min"] - plan["start_min"])
+
+    # Hiển thị song song Biểu đồ Gantt (trái) và Hiệu suất tải từng trạm (phải)
     gantt_col, util_col = st.columns([2.2, 1])
     with gantt_col:
         fig = px.timeline(
-            plan.sort_values(["ma_tram", "start_min"]),
+            plan_calc.sort_values(["ma_tram", "start_min"]),
             x_start="bat_dau",
             x_end="ket_thuc",
             y="ma_tram",
@@ -78,9 +156,9 @@ else:
         st.plotly_chart(fig, use_container_width=True)
 
     with util_col:
-        makespan = float(plan["end_min"].max()) if not plan.empty else 1.0
+        makespan = float(plan_calc["end_min"].max()) if not plan_calc.empty else 1.0
         util_df = (
-            plan.groupby("ma_tram", as_index=False)["thoi_gian_phut"]
+            plan_calc.groupby("ma_tram", as_index=False)["thoi_gian_phut"]
             .sum()
             .sort_values("ma_tram")
         )
@@ -97,7 +175,6 @@ else:
         fig_util.update_yaxes(range=[0, 115])
         st.plotly_chart(fig_util, use_container_width=True)
 
-    # Nâng cấp 3: Lưu lịch & Xuất phiếu điều độ ra Excel CSV
     btn_save_col, btn_export_col, _ = st.columns([1.2, 1.5, 2])
     with btn_save_col:
         if st.button("Lưu lịch điều độ", type="primary", width="stretch"):
@@ -105,25 +182,18 @@ else:
                 st.success("Đã lưu lịch điều độ và cập nhật trạng thái các lệnh sang 'Đã lập lịch'.")
                 st.rerun()
     with btn_export_col:
-        pc_all = query_df(
-            """SELECT p.ma_lsx, p.ma_tram, p.ma_nv, n.ho_ten, p.ma_ca, p.ngay
-               FROM phan_cong p LEFT JOIN nhan_vien n ON n.ma_nv = p.ma_nv"""
-        )
-        export_df = plan[
-            ["ma_lsx", "ma_dh", "ma_san_pham", "uu_tien", "ma_tram", "ten_cong_doan", "bat_dau", "ket_thuc", "thoi_gian_phut"]
-        ].merge(pc_all, on=["ma_lsx", "ma_tram"], how="left")
-        csv_data = export_df.to_csv(index=False).encode("utf-8-sig")
+        file_bytes, file_ext, mime_type = _build_export_bytes(plan_calc)
         st.download_button(
-            label="Tải phiếu điều độ (Excel CSV)",
-            data=csv_data,
-            file_name=f"ke_hoach_dieu_do_{rule}_{start_day_str}.csv",
-            mime="text/csv",
+            label=f"Tải phiếu điều độ (.{file_ext})",
+            data=file_bytes,
+            file_name=f"ke_hoach_dieu_do_{rule}_{start_day_str}.{file_ext}",
+            mime=mime_type,
             width="stretch",
         )
 
 st.divider()
 
-# 5. Kiểm tra vật tư, phân công công nhân (Tự động + Thủ công) và phát lệnh
+# 3. Kiểm tra vật tư, phân công công nhân (Tự động + Thủ công) và phát lệnh
 st.subheader("3. Chuẩn bị vật tư, phân công nhân lực & Phát lệnh")
 lsx_df = query_df(
     """SELECT ma_lsx, ma_dh, ma_san_pham, so_luong_ke_hoach, trang_thai, uu_tien, bat_dau_kh, ket_thuc_kh
@@ -165,38 +235,39 @@ else:
                         st.success(f"Đã phát lệnh {selected_lsx} xuống dây chuyền sản xuất!")
                         st.rerun()
 
-        # Nâng cấp 2b: Phân công thủ công từng trạm theo ma trận kỹ năng
+        # Phân công thủ công từng trạm theo ma trận kỹ năng
         with st.expander("Điều chỉnh / Phân công thủ công từng trạm"):
             tram_list = query_df("SELECT ma_tram, ten_tram FROM tram ORDER BY thu_tu_tren_day_chuyen")
-            m1, m2, m3 = st.columns([1.2, 2, 1])
-            with m1:
-                sel_tram = st.selectbox(
-                    "Chọn trạm",
-                    tram_list["ma_tram"].tolist(),
-                    format_func=lambda t: f"{t} — {tram_list.loc[tram_list.ma_tram == t, 'ten_tram'].values[0]}",
-                )
-            with m2:
-                elig_df = P.eligible_workers(sel_tram, ma_ca)
-                if elig_df.empty:
-                    st.warning(f"Ca {ma_ca} không có công nhân đạt kỹ năng trạm {sel_tram}")
-                    sel_nv = None
-                else:
-                    nv_options = elig_df["ma_nv"].tolist()
-                    sel_nv = st.selectbox(
-                        f"Công nhân đạt kỹ năng tại {sel_tram} ({ma_ca})",
-                        nv_options,
-                        format_func=lambda nv: (
-                            f"{nv} — {elig_df.loc[elig_df.ma_nv == nv, 'ho_ten'].values[0]} "
-                            f"(Mức {elig_df.loc[elig_df.ma_nv == nv, 'muc_thanh_thao'].values[0]})"
-                        ),
+            if not tram_list.empty:
+                m1, m2, m3 = st.columns([1.2, 2, 1])
+                with m1:
+                    sel_tram = st.selectbox(
+                        "Chọn trạm",
+                        tram_list["ma_tram"].tolist(),
+                        format_func=lambda t: f"{t} — {tram_list.loc[tram_list.ma_tram == t, 'ten_tram'].values[0]}",
                     )
-            with m3:
-                st.write("")
-                st.write("")
-                if sel_nv and st.button("Gán công nhân", width="stretch"):
-                    if show_error(P.assign_worker, selected_lsx, sel_tram, sel_nv, ma_ca, str(ngay_pc)) is not None:
-                        st.success(f"Đã gán {sel_nv} vào trạm {sel_tram}")
-                        st.rerun()
+                with m2:
+                    elig_df = P.eligible_workers(sel_tram, ma_ca)
+                    if elig_df.empty:
+                        st.warning(f"Ca {ma_ca} không có công nhân đạt kỹ năng trạm {sel_tram}")
+                        sel_nv = None
+                    else:
+                        nv_options = elig_df["ma_nv"].tolist()
+                        sel_nv = st.selectbox(
+                            f"Công nhân đạt kỹ năng tại {sel_tram} ({ma_ca})",
+                            nv_options,
+                            format_func=lambda nv: (
+                                f"{nv} — {elig_df.loc[elig_df.ma_nv == nv, 'ho_ten'].values[0]} "
+                                f"(Mức {elig_df.loc[elig_df.ma_nv == nv, 'muc_thanh_thao'].values[0]})"
+                            ),
+                        )
+                with m3:
+                    st.write("")
+                    st.write("")
+                    if sel_nv and st.button("Gán công nhân", width="stretch"):
+                        if show_error(P.assign_worker, selected_lsx, sel_tram, sel_nv, ma_ca, str(ngay_pc)) is not None:
+                            st.success(f"Đã gán {sel_nv} vào trạm {sel_tram}")
+                            st.rerun()
 
         pc_cur = query_df(
             """SELECT p.ma_tram, p.ma_nv, n.ho_ten, p.ma_ca, p.ngay
@@ -212,14 +283,17 @@ else:
 
 st.divider()
 
-# Nâng cấp 1: Xử lý sự cố (Tạm dừng / Tiếp tục / Hủy lệnh) & Truy vết lịch sử trạng thái
+# 4. Xử lý sự cố điều độ (Tạm dừng / Hủy lệnh) & Truy vết lịch sử trạng thái
+# Chỉ cho phép thao tác các trạng thái thuộc phạm vi điều độ (không lấn sang M3 Thực thi WIP)
 st.subheader("4. Điều khiển trạng thái lệnh & Truy vết lịch sử")
 if lsx_df.empty:
     st.info("Chưa có lệnh sản xuất để theo dõi.")
 else:
     target_lsx = st.selectbox("Chọn lệnh cần theo dõi / xử lý sự cố", lsx_df["ma_lsx"].tolist(), key="ctrl_lsx")
     cur_status = lsx_df.loc[lsx_df["ma_lsx"] == target_lsx, "trang_thai"].values[0]
-    next_states = sorted(P.TRANSITIONS.get(cur_status, set()))
+
+    wip_states = {"Đang sản xuất", "Hoàn thành"}
+    next_states = sorted(s for s in P.TRANSITIONS.get(cur_status, set()) if s not in wip_states)
 
     st.write(f"Trạng thái hiện tại của **{target_lsx}**: `{cur_status}`")
     if next_states:
@@ -236,10 +310,10 @@ else:
                     st.success(f"Đã chuyển {target_lsx} sang '{new_state}'")
                     st.rerun()
     else:
-        st.caption("Lệnh này đã ở trạng thái kết thúc, không thể chuyển tiếp.")
+        st.caption("Không có thao tác điều độ bổ sung cho trạng thái hiện tại (các bước chạy máy thực hiện tại trang M3 Thực thi WIP).")
 
     hist_df = query_df(
-        """SELECT thoi_diem, tu_trang_thai, sang_trang_thai, ghi_chu
+        """SELECT *
            FROM lich_su_trang_thai
            WHERE ma_lsx = ?
            ORDER BY id""",
