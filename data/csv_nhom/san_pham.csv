@@ -1,4 +1,4 @@
-ma_san_pham,ten_san_pham,ma_ban_ve,don_vi_tinh,khoi_luong_kg,trang_thai,nguon_tham_khao
-SP-001,Quạt bàn 30 cm,BV-QB30,chiếc,2.4,đang dùng,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-002,Quạt đứng 40 cm,BV-QD40,chiếc,4.8,đang dùng,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-003,Quạt treo tường 40 cm,BV-QT40,chiếc,4.1,đang dùng,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
+﻿ma_san_pham,ten_san_pham,ma_ban_ve,don_vi_tinh,khoi_luong_kg,trang_thai,nguon_tham_khao
+SP-001,Quạt bàn 30 cm,BV-QB30,chiếc,"2,75",đang dùng,https://quatdiencothongnhat.vn/quat-ban-vinawind-qb-300 (thung 2 chiec 5.5 kg ~ 2.75 kg/chiec);
+SP-002,Quạt đứng 40 cm,BV-QD40,chiếc,"4,8",đang dùng,https://vinawind.com.vn/san-pham/quat-dung-vinawind-qdl450-m/ (canh 400mm 4.8 kg)
+SP-003,Quạt treo tường 40 cm,BV-QT40,chiếc,"3,5",đang dùng,https://quatdiencothongnhat.vn/quat-treo-tuong-vinawind-qtt-400ed (thung 2 chiec 7 kg ~ 3.5 kg/chiec)
