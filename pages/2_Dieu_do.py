@@ -13,8 +13,40 @@ require_role("Kế hoạch viên", "Tổ trưởng ca")
 st.title("M2 Lệnh sản xuất và điều độ")
 
 
+def _get_export_schedule_df(plan_calc: pd.DataFrame) -> pd.DataFrame:
+    """Gộp lịch điều độ hiện tại (nếu có) với các lệnh đã lưu/đã phát hành trong DB để xuất đầy đủ."""
+    saved_df = query_df(
+        """SELECT c.ma_lsx, l.ma_dh, l.ma_san_pham, l.uu_tien,
+                  c.ma_tram, q.ten_cong_doan,
+                  c.bat_dau_kh AS bat_dau, c.ket_thuc_kh AS ket_thuc,
+                  c.thoi_gian_kh_phut AS thoi_gian_phut
+           FROM chi_tiet_lsx c
+           JOIN lenh_san_xuat l ON l.ma_lsx = c.ma_lsx
+           LEFT JOIN quy_trinh q ON q.ma_san_pham = l.ma_san_pham AND q.ma_tram = c.ma_tram
+           WHERE l.trang_thai IN ('Đã lập lịch', 'Đã phát hành', 'Đang sản xuất', 'Hoàn thành')
+           ORDER BY l.uu_tien, c.ma_lsx, c.thu_tu_cong_doan"""
+    )
+
+    if plan_calc.empty and saved_df.empty:
+        return pd.DataFrame()
+
+    if saved_df.empty:
+        return plan_calc.copy()
+
+    if plan_calc.empty:
+        return saved_df
+
+    # Ưu tiên dữ liệu đã lưu trong DB cho các lệnh đã lưu/phát hành, bổ sung thêm các lệnh mới tạo chưa lưu
+    saved_lsx = set(saved_df["ma_lsx"].unique())
+    unsaved_df = plan_calc[~plan_calc["ma_lsx"].isin(saved_lsx)].copy()
+    if unsaved_df.empty:
+        return saved_df
+    return pd.concat([saved_df, unsaved_df], ignore_index=True)
+
+
 def _build_export_bytes(plan_calc: pd.DataFrame) -> tuple[bytes, str, str]:
-    """Tạo file xuất kế hoạch điều độ kèm phân công nhân lực (ưu tiên .xlsx, dự phòng .csv)."""
+    """Tạo file xuất kế hoạch điều độ kèm phân công nhân lực (.xlsx tự giãn cột, dự phòng .csv)."""
+    base_df = _get_export_schedule_df(plan_calc)
     pc_all = query_df(
         """SELECT p.ma_lsx, p.ma_tram, p.ma_nv, n.ho_ten, p.ma_ca, p.ngay
            FROM phan_cong p LEFT JOIN nhan_vien n ON n.ma_nv = p.ma_nv"""
@@ -32,11 +64,10 @@ def _build_export_bytes(plan_calc: pd.DataFrame) -> tuple[bytes, str, str]:
             "ket_thuc",
             "thoi_gian_phut",
         ]
-        if c in plan_calc.columns
+        if c in base_df.columns
     ]
-    export_df = plan_calc[wanted_cols].merge(pc_all, on=["ma_lsx", "ma_tram"], how="left")
+    export_df = base_df[wanted_cols].merge(pc_all, on=["ma_lsx", "ma_tram"], how="left")
 
-    # Điền nhãn rõ ràng cho các trạm chưa phân công công nhân để không bị cột trống
     for col_fill, default_val in [
         ("ma_nv", "Chưa phân công"),
         ("ho_ten", "Chưa phân công"),
@@ -132,13 +163,17 @@ rule = st.radio(
 )
 
 plan, summary = P.schedule_orders(rule, start_day_str)
+plan_calc = (
+    plan.assign(thoi_gian_phut=plan["end_min"] - plan["start_min"])
+    if not plan.empty
+    else pd.DataFrame()
+)
+
 if plan.empty:
-    st.info("Chưa có lệnh sản xuất nào ở trạng thái 'Mới tạo' hoặc 'Đã lập lịch' để xếp lịch.")
+    st.info("Chưa có lệnh sản xuất nào ở trạng thái 'Mới tạo' hoặc 'Đã lập lịch' để xếp lịch mới.")
 else:
     st.markdown("**Bảng tổng hợp tiến độ từng lệnh**")
     st.dataframe(summary, width="stretch", hide_index=True)
-
-    plan_calc = plan.assign(thoi_gian_phut=plan["end_min"] - plan["start_min"])
 
     # Hiển thị song song Biểu đồ Gantt (trái) và Hiệu suất tải từng trạm (phải)
     gantt_col, util_col = st.columns([2.2, 1])
@@ -175,9 +210,12 @@ else:
         fig_util.update_yaxes(range=[0, 115])
         st.plotly_chart(fig_util, use_container_width=True)
 
+# Nút lưu lịch & tải phiếu điều độ luôn hiển thị nếu có kế hoạch mới hoặc đã lưu
+export_preview = _get_export_schedule_df(plan_calc)
+if not plan.empty or not export_preview.empty:
     btn_save_col, btn_export_col, _ = st.columns([1.2, 1.5, 2])
     with btn_save_col:
-        if st.button("Lưu lịch điều độ", type="primary", width="stretch"):
+        if not plan.empty and st.button("Lưu lịch điều độ", type="primary", width="stretch"):
             if show_error(P.save_schedule, plan) is not None:
                 st.success("Đã lưu lịch điều độ và cập nhật trạng thái các lệnh sang 'Đã lập lịch'.")
                 st.rerun()
@@ -214,7 +252,7 @@ else:
         req_df = P.material_requirements(selected_lsx)
         st.dataframe(req_df, width="stretch", hide_index=True)
 
-        c1, c2, c3 = st.columns([1.5, 1.5, 2])
+        c1, c2, c3 = st.columns([1.2, 1.3, 2.5])
         with c1:
             ma_ca = st.selectbox("Chọn ca làm việc", ["CA1", "CA2"])
         with c2:
@@ -222,7 +260,7 @@ else:
         with c3:
             st.write("")
             st.write("")
-            b1, b2 = st.columns(2)
+            b1, b2, b3 = st.columns([1.1, 1.3, 1])
             with b1:
                 if st.button("Tự phân công", width="stretch"):
                     res = show_error(P.auto_assign, selected_lsx, ma_ca, str(ngay_pc))
@@ -230,8 +268,20 @@ else:
                         st.success(f"Đã tự động phân công đủ 5 trạm cho {selected_lsx}")
                         st.rerun()
             with b2:
+                if st.button("Phân công tất cả", width="stretch"):
+                    ok_cnt = 0
+                    for m_lsx in scheduled_df["ma_lsx"]:
+                        if show_error(P.auto_assign, m_lsx, ma_ca, str(ngay_pc)) is not None:
+                            ok_cnt += 1
+                    if ok_cnt > 0:
+                        st.success(f"Đã tự động phân công cho {ok_cnt} lệnh!")
+                        st.rerun()
+            with b3:
                 if st.button("Phát lệnh", type="primary", width="stretch"):
-                    if show_error(P.release_order, selected_lsx) is not None:
+                    pc_check = query_df("SELECT COUNT(*) AS cnt FROM phan_cong WHERE ma_lsx = ?", (selected_lsx,))
+                    if int(pc_check["cnt"].iloc[0]) == 0:
+                        st.warning(f"Lệnh {selected_lsx} chưa phân công công nhân! Hãy bấm 'Tự phân công' trước khi phát lệnh.")
+                    elif show_error(P.release_order, selected_lsx) is not None:
                         st.success(f"Đã phát lệnh {selected_lsx} xuống dây chuyền sản xuất!")
                         st.rerun()
 
@@ -284,7 +334,6 @@ else:
 st.divider()
 
 # 4. Xử lý sự cố điều độ (Tạm dừng / Hủy lệnh) & Truy vết lịch sử trạng thái
-# Chỉ cho phép thao tác các trạng thái thuộc phạm vi điều độ (không lấn sang M3 Thực thi WIP)
 st.subheader("4. Điều khiển trạng thái lệnh & Truy vết lịch sử")
 if lsx_df.empty:
     st.info("Chưa có lệnh sản xuất để theo dõi.")

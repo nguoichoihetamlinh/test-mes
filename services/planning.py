@@ -177,7 +177,7 @@ def schedule_orders(rule, start_day, orders=None):
         routings[r.ma_lsx] = rt
         p_time = (
             rt["thoi_gian_chuan_bi_phut"].fillna(0.0)
-            + rt["thoi_gian_chuan_phut"].fillna(0.0) * float(r.so_luong_ke_hoach)
+            + pd.to_numeric(rt["thoi_gian_chuan_phut"].astype(str).str.replace(",", "."), errors="coerce").fillna(0.0) * float(r.so_luong_ke_hoach)
         ).sum()
         total_proc.append(p_time)
     orders_df["tong_thoi_gian"] = total_proc
@@ -197,7 +197,7 @@ def schedule_orders(rule, start_day, orders=None):
         rt = routings[r.ma_lsx]
         prev_end = 0.0
         for op in rt.itertuples():
-            dur = float(op.thoi_gian_chuan_bi_phut or 0.0) + float(op.thoi_gian_chuan_phut or 0.0) * float(r.so_luong_ke_hoach)
+            dur = float(str(op.thoi_gian_chuan_bi_phut or 0.0).replace(",", ".")) + float(str(op.thoi_gian_chuan_phut or 0.0).replace(",", ".")) * float(r.so_luong_ke_hoach)
             st_min = max(prev_end, station_free.get(op.ma_tram, 0.0))
             en_min = st_min + dur
             station_free[op.ma_tram] = en_min
