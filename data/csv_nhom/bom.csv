@@ -1,13 +1,13 @@
-ma_san_pham,ma_vat_tu,dinh_muc,don_vi,ty_le_hao_hut_pct,nguon_tham_khao
-SP-001,VT-001,1,bộ,1,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-001,VT-002,1,bộ,2,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-001,VT-003,1,chiếc,0,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-001,VT-004,1,bộ,0,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-002,VT-001,1,bộ,1,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-002,VT-002,1,bộ,2,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-002,VT-003,1,chiếc,0,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-002,VT-004,1,bộ,0,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-003,VT-001,1,bộ,1,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-003,VT-002,1,bộ,2,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-003,VT-003,1,chiếc,0,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
-SP-003,VT-004,1,bộ,0,"Giả định – nhóm kiểm chứng, thay bằng số liệu có nguồn"
+﻿ma_san_pham,ma_vat_tu,dinh_muc,don_vi,ty_le_hao_hut_pct,nguon_tham_khao
+SP-001,VT-001,1,bộ,1,https://thuvienphapluat.vn/TCVN/Dien-dien-tu/TCVN-7826-2015-Quat-dien-Hieu-suat-nang-luong-915347.aspx
+SP-001,VT-002,1,bộ,2,https://phucgia.com.vn/huong-dan-thu-nghiem-hieu-suat-nang-luong-quat-dien-tu-a-z
+SP-001,VT-003,1,chiếc,0,https://gumato.com/cac-kich-thuoc-thung-carton/
+SP-001,VT-004,1,bộ,0,https://phucgia.com.vn/dan-nhan-nang-luong-quat-dien
+SP-002,VT-001,1,bộ,1,https://thuvienphapluat.vn/TCVN/Dien-dien-tu/TCVN-7826-2015-Quat-dien-Hieu-suat-nang-luong-915347.aspx
+SP-002,VT-002,1,bộ,2,https://phucgia.com.vn/huong-dan-thu-nghiem-hieu-suat-nang-luong-quat-dien-tu-a-z
+SP-002,VT-003,1,chiếc,0,https://gumato.com/cac-kich-thuoc-thung-carton/
+SP-002,VT-004,1,bộ,0,https://phucgia.com.vn/dan-nhan-nang-luong-quat-dien
+SP-003,VT-001,1,bộ,1,https://thuvienphapluat.vn/TCVN/Dien-dien-tu/TCVN-7826-2015-Quat-dien-Hieu-suat-nang-luong-915347.aspx
+SP-003,VT-002,1,bộ,2,https://phucgia.com.vn/huong-dan-thu-nghiem-hieu-suat-nang-luong-quat-dien-tu-a-z
+SP-003,VT-003,1,chiếc,0,https://gumato.com/cac-kich-thuoc-thung-carton/
+SP-003,VT-004,1,bộ,0,https://phucgia.com.vn/dan-nhan-nang-luong-quat-dien
