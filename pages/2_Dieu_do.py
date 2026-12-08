@@ -14,29 +14,30 @@ st.title("M2 Lệnh sản xuất và điều độ")
 
 
 def _get_export_schedule_df(plan_calc: pd.DataFrame) -> pd.DataFrame:
-    """Gộp lịch điều độ hiện tại (nếu có) với các lệnh đã lưu/đã phát hành trong DB để xuất đầy đủ."""
+    """Gộp lịch điều độ hiện tại với các lệnh đã lưu/đã phát hành trong DB để xuất đầy đủ."""
     saved_df = query_df(
-        """SELECT c.ma_lsx, l.ma_dh, l.ma_san_pham, l.uu_tien,
-                  c.ma_tram, q.ten_cong_doan,
-                  c.bat_dau_kh AS bat_dau, c.ket_thuc_kh AS ket_thuc,
-                  c.thoi_gian_kh_phut AS thoi_gian_phut
-           FROM chi_tiet_lsx c
-           JOIN lenh_san_xuat l ON l.ma_lsx = c.ma_lsx
-           LEFT JOIN quy_trinh q ON q.ma_san_pham = l.ma_san_pham AND q.ma_tram = c.ma_tram
+        """SELECT l.ma_lsx, l.ma_dh, l.ma_san_pham, l.uu_tien,
+                  q.ma_tram, q.ten_cong_doan,
+                  l.bat_dau_kh AS bat_dau, l.ket_thuc_kh AS ket_thuc,
+                  ROUND(
+                      CAST(REPLACE(COALESCE(q.thoi_gian_chuan_bi_phut, 0), ',', '.') AS REAL)
+                      + CAST(REPLACE(COALESCE(q.thoi_gian_chuan_phut, 0), ',', '.') AS REAL)
+                      * COALESCE(l.so_luong_ke_hoach, 0),
+                      2
+                  ) AS thoi_gian_phut
+           FROM lenh_san_xuat l
+           JOIN quy_trinh q ON q.ma_san_pham = l.ma_san_pham
            WHERE l.trang_thai IN ('Đã lập lịch', 'Đã phát hành', 'Đang sản xuất', 'Hoàn thành')
-           ORDER BY l.uu_tien, c.ma_lsx, c.thu_tu_cong_doan"""
+           ORDER BY l.uu_tien, l.ma_lsx, q.ma_tram"""
     )
 
     if plan_calc.empty and saved_df.empty:
         return pd.DataFrame()
-
     if saved_df.empty:
         return plan_calc.copy()
-
     if plan_calc.empty:
         return saved_df
 
-    # Ưu tiên dữ liệu đã lưu trong DB cho các lệnh đã lưu/phát hành, bổ sung thêm các lệnh mới tạo chưa lưu
     saved_lsx = set(saved_df["ma_lsx"].unique())
     unsaved_df = plan_calc[~plan_calc["ma_lsx"].isin(saved_lsx)].copy()
     if unsaved_df.empty:
