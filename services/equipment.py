@@ -1,48 +1,19 @@
-﻿"""M6 Thiết bị, dừng máy và OEE."""
+"""M6 Thiết bị, dừng máy và OEE."""
 import pandas as pd
 
-from db.database import execute, fetch_one, query_df
+from db.database import execute, query_df
 from services.common import minutes_between, to_dt
 
 
 def record_downtime(ma_tb, bat_dau, ket_thuc, ma_nguyen_nhan, ma_lsx=None, ghi_chu=None):
-    if not fetch_one("SELECT 1 FROM thiet_bi WHERE ma_tb = ?", (ma_tb,)):
-        raise ValueError(f"Không tìm thấy thiết bị {ma_tb}")
-    if not fetch_one("SELECT 1 FROM nguyen_nhan_dung WHERE ma_nguyen_nhan = ?", (ma_nguyen_nhan,)):
-        raise ValueError(f"Mã nguyên nhân dừng không hợp lệ: {ma_nguyen_nhan}")
-    if minutes_between(bat_dau, ket_thuc) <= 0:
-        raise ValueError("Thời điểm kết thúc dừng máy phải sau thời điểm bắt đầu")
-
-    execute(
-        """INSERT INTO dung_may
-           (ma_tb, ma_lsx, thoi_diem_bat_dau, thoi_diem_ket_thuc, ma_nguyen_nhan, ghi_chu)
-           VALUES (?, ?, ?, ?, ?, ?)""",
-        (ma_tb, ma_lsx, bat_dau, ket_thuc, ma_nguyen_nhan, ghi_chu),
-    )
+    # TODO Buổi 4: viết hàm record_downtime theo danh mục hàm (Bước 5, mục 4).
+    raise NotImplementedError("TODO Buổi 4: record_downtime")
 
 
 def downtime_summary():
     """Tổng phút dừng theo trạm và nguyên nhân."""
-    df = query_df(
-        """SELECT tb.ma_tram, d.ma_tb, d.ma_nguyen_nhan,
-                  COALESCE(nn.ten_nguyen_nhan, d.ma_nguyen_nhan) AS ten_nguyen_nhan,
-                  d.thoi_diem_bat_dau, d.thoi_diem_ket_thuc
-           FROM dung_may d
-           JOIN thiet_bi tb ON tb.ma_tb = d.ma_tb
-           LEFT JOIN nguyen_nhan_dung nn ON nn.ma_nguyen_nhan = d.ma_nguyen_nhan"""
-    )
-    if df.empty:
-        return pd.DataFrame(columns=["ma_tram", "ma_nguyen_nhan", "ten_nguyen_nhan", "so_lan", "tong_phut"])
-
-    df["so_phut"] = df.apply(lambda r: minutes_between(r["thoi_diem_bat_dau"], r["thoi_diem_ket_thuc"]), axis=1)
-    res = (
-        df.groupby(["ma_tram", "ma_nguyen_nhan", "ten_nguyen_nhan"], as_index=False)
-        .agg(so_lan=("so_phut", "count"), tong_phut=("so_phut", "sum"))
-        .sort_values(["tong_phut", "ma_tram"], ascending=[False, True])
-        .reset_index(drop=True)
-    )
-    res["tong_phut"] = res["tong_phut"].round(2)
-    return res
+    # TODO Buổi 5: viết hàm downtime_summary theo danh mục hàm (Bước 5, mục 4).
+    raise NotImplementedError("TODO Buổi 5: downtime_summary")
 
 
 def _overlap(a0, a1, b0, b1):
@@ -51,48 +22,22 @@ def _overlap(a0, a1, b0, b1):
 
 
 def calc_oee(ma_tram, tu, den):
-    """OEE = A x P x Q của một trạm trong khoảng [tu, den]."""
-    planned_min = max(0.0, float(minutes_between(tu, den)))
-    if planned_min <= 0:
-        return {"A": 0.0, "P": 0.0, "Q": 0.0, "OEE": 0.0, "planned_min": 0.0, "downtime_min": 0.0, "run_min": 0.0}
+    """OEE = A x P x Q của một trạm trong khoảng [tu, den].
 
-    dt_df = query_df(
-        """SELECT d.thoi_diem_bat_dau, d.thoi_diem_ket_thuc
-           FROM dung_may d
-           JOIN thiet_bi tb ON tb.ma_tb = d.ma_tb
-           WHERE tb.ma_tram = ? AND d.thoi_diem_ket_thuc > ? AND d.thoi_diem_bat_dau < ?""",
-        (ma_tram, tu, den),
-    )
-    downtime_min = sum(_overlap(r["thoi_diem_bat_dau"], r["thoi_diem_ket_thuc"], tu, den) for _, r in dt_df.iterrows())
-    run_min = max(0.0, planned_min - downtime_min)
-    A = run_min / planned_min if planned_min > 0 else 0.0
+    Thời gian kế hoạch = (den - tu) trừ bảo trì định kỳ (nhóm 'kế hoạch').
+    A: trừ dừng máy ảnh hưởng 'khả dụng'. P: thời gian chuẩn x sản lượng / thời gian chạy.
+    Q: số đạt / tổng số sản xuất.
+    """
+    # TODO Buổi 5: viết hàm calc_oee theo danh mục hàm (Bước 5, mục 4).
+    raise NotImplementedError("TODO Buổi 5: calc_oee")
 
-    logs = query_df(
-        """SELECT n.so_luong_dat, n.so_luong_loi, q.thoi_gian_chuan_phut
-           FROM nhat_ky_cong_doan n
-           JOIN lenh_san_xuat l ON l.ma_lsx = n.ma_lsx
-           JOIN quy_trinh q ON q.ma_san_pham = l.ma_san_pham AND q.ma_tram = n.ma_tram
-           WHERE n.ma_tram = ?
-             AND COALESCE(n.thoi_diem_ket_thuc, ?) > ?
-             AND n.thoi_diem_bat_dau < ?""",
-        (ma_tram, den, tu, den),
-    )
 
-    total_good = int(logs["so_luong_dat"].sum()) if not logs.empty else 0
-    total_bad = int(logs["so_luong_loi"].sum()) if not logs.empty else 0
-    total_parts = total_good + total_bad
-    ideal_run_min = float(((logs["so_luong_dat"] + logs["so_luong_loi"]) * logs["thoi_gian_chuan_phut"]).sum()) if not logs.empty else 0.0
+def oee_all(tu, den):
+    stations = query_df("SELECT ma_tram FROM tram ORDER BY thu_tu_tren_day_chuyen")["ma_tram"]
+    return pd.DataFrame([calc_oee(s, tu, den) for s in stations])
 
-    P = (ideal_run_min / run_min) if run_min > 0 else 0.0
-    Q = (total_good / total_parts) if total_parts > 0 else 0.0
-    OEE = A * P * Q
 
-    return {
-        "A": round(A, 6),
-        "P": round(P, 6),
-        "Q": round(Q, 6),
-        "OEE": round(OEE, 6),
-        "planned_min": round(planned_min, 2),
-        "downtime_min": round(downtime_min, 2),
-        "run_min": round(run_min, 2),
-    }
+def production_window():
+    """Khoảng thời gian từ lúc trạm đầu bắt đầu đến lúc công đoạn cuối kết thúc (mặc định để tính OEE)."""
+    r = query_df("SELECT MIN(thoi_diem_bat_dau) a, MAX(thoi_diem_ket_thuc) b FROM nhat_ky_cong_doan")
+    return (r.a[0], r.b[0]) if r.a[0] else (None, None)
