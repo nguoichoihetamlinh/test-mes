@@ -1,6 +1,6 @@
-﻿ma_tb,ma_tram,ten_tb,hang_model,cong_suat_kw,chu_ky_bao_tri_gio,trang_thai,nguon_tham_khao
-TB-01,T1,Bàn kiểm linh kiện đầu vào,Hioki IR4056-21,"0,05",2000,sẵn sàng,https://hioki-vietnam.vn/may-do-dien-tro-hioki-ir4056-21-do-cach-dien-p12721.html
-TB-02,T2,Băng chuyền lắp động cơ,PMA-BTLR,"0,4",800,sẵn sàng,https://pmaglobal.vn/san-pham/bang-tai-lap-rap-linh-kien-dien-tu/
-TB-03,T3,"Bàn lắp, súng vặn vít điện",Hios CL-3000,"0,05",800,sẵn sàng,https://torquetools.com.vn/to-vit-luc-dien/to-vit-luc-dien-hios-cl3000-260-57240.html
-TB-04,T4,Máy thử cao áp (Hi-pot),Chroma 19032,"0,8",1000,sẵn sàng,https://lidinco.com/product/may-kiem-tra-hipot-chroma-19032
-TB-05,T5,Máy dán thùng,FXJ-5050,"0,35",1500,sẵn sàng,https://maymocdonggoi.vn/tin-tuc-m5s/thong-so-ky-thuat-may-dan-thung-carton.html
+ma_tb,ma_tram,ten_tb,hang_model,cong_suat_kw,chu_ky_bao_tri_gio,trang_thai,nguon_tham_khao
+TB-01,T1,Bàn kiểm linh kiện đầu vào,Hioki IR4056-21,0.05,2000,sẵn sàng,https://hioki-vietnam.vn/may-do-dien-tro-hioki-ir4056-21-do-cach-dien-p12721.html
+TB-02,T2,Băng chuyền lắp động cơ,PMA-BTLR,0.4,800,sẵn sàng,https://pmaglobal.vn/san-pham/bang-tai-lap-rap-linh-kien-dien-tu/
+TB-03,T3,"Bàn lắp, súng vặn vít điện",Hios CL-3000,0.05,800,sẵn sàng,https://torquetools.com.vn/to-vit-luc-dien/to-vit-luc-dien-hios-cl3000-260-57240.html
+TB-04,T4,Máy thử cao áp (Hi-pot),Chroma 19032,0.8,1000,sẵn sàng,https://lidinco.com/product/may-kiem-tra-hipot-chroma-19032
+TB-05,T5,Máy dán thùng,FXJ-5050,0.35,1500,sẵn sàng,https://maymocdonggoi.vn/tin-tuc-m5s/thong-so-ky-thuat-may-dan-thung-carton.html
